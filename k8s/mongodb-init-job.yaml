@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongodb-init-replica-set
+  namespace: cloudchamp
+spec:
+  backoffLimit: 12
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: initiate
+          image: mongo:8.0
+          env:
+            - name: MONGO_USER
+              valueFrom: { secretKeyRef: { name: mongodb-credentials, key: username } }
+            - name: MONGO_PASSWORD
+              valueFrom: { secretKeyRef: { name: mongodb-credentials, key: password } }
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              until mongosh "mongodb://$MONGO_USER:$MONGO_PASSWORD@mongodb-0.mongodb.cloudchamp.svc.cluster.local:27017/admin?authSource=admin" --quiet --eval "db.adminCommand('ping').ok"; do sleep 5; done
+              mongosh "mongodb://$MONGO_USER:$MONGO_PASSWORD@mongodb-0.mongodb.cloudchamp.svc.cluster.local:27017/admin?authSource=admin" --eval "try { rs.status() } catch(e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongodb-0.mongodb.cloudchamp.svc.cluster.local:27017'}, {_id: 1, host: 'mongodb-1.mongodb.cloudchamp.svc.cluster.local:27017'}, {_id: 2, host: 'mongodb-2.mongodb.cloudchamp.svc.cluster.local:27017'}]}) }"
